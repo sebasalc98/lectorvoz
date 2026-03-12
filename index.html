@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LectorVoz – Sin conexión</title>
+<!-- OCR para imágenes -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.0.4/tesseract.min.js"></script>
+<!-- PDF.js para leer PDFs -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<!-- Mammoth.js para leer .docx -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600;700;800&family=Playfair+Display:ital,wght@0,700;1,400&display=swap');
+
+:root {
+  --bg: #f5f0e8;
+  --bg2: #ede7d9;
+  --surface: #fff;
+  --surface2: #f9f5ef;
+  --border: #d9cfc0;
+  --accent: #c0392b;
+  --accent2: #e67e22;
+  --accent3: #27ae60;
+  --accent4: #2980b9;
+  --text: #1a1208;
+  --text-muted: #7a6e60;
+  --shadow: rgba(100,60,0,0.10);
+  --glow: rgba(192,57,43,0.10);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Sora', sans-serif;
+  min-height: 100vh;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 0% 0%, rgba(230,126,34,0.07) 0%, transparent 55%),
+    radial-gradient(ellipse 60% 50% at 100% 100%, rgba(192,57,43,0.06) 0%, transparent 55%);
+}
+
+.container { max-width: 840px; margin: 0 auto; padding: 2rem 1.5rem 5rem; }
+
+/* Header */
+header {
+  padding: 2.5rem 0 2rem;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1.2rem;
+  align-items: center;
+  border-bottom: 2px solid var(--border);
+  margin-bottom: 2rem;
+}
+
+.logo {
+  width: 64px; height: 64px;
+  background: var(--accent);
+  border-radius: 16px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.8rem;
+  box-shadow: 4px 4px 0 rgba(192,57,43,0.25);
+  flex-shrink: 0;
+  animation: float 3s ease-in-out infinite;
+}
+
+@keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-5px)} }
+
+.header-text h1 { font-family:'Playfair Display',serif; font-size:clamp(1.8rem,4vw,2.6rem); color:var(--text); line-height:1.1; }
+.header-text p  { color:var(--text-muted); font-size:.88rem; margin-top:.35rem; font-weight:300; }
+
+.badge {
+  display:inline-flex; align-items:center; gap:.3rem;
+  background:var(--accent3); color:#fff;
+  font-size:.68rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
+  padding:.2rem .6rem; border-radius:20px; margin-left:.5rem; vertical-align:middle;
+  font-family:'Sora',sans-serif;
+}
+
+/* Accessibility bar */
+.a11y-bar {
+  display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:1.5rem;
+  padding:.65rem 1rem;
+  background:var(--surface); border:1.5px solid var(--border); border-radius:12px; align-items:center;
+}
+.a11y-label { font-size:.72rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--text-muted); margin-right:.3rem; }
+.a11y-btn {
+  background:var(--bg2); border:1.5px solid var(--border); border-radius:8px;
+  color:var(--text-muted); font-family:'Sora',sans-serif; font-size:.76rem; font-weight:600;
+  padding:.32rem .75rem; cursor:pointer; transition:all .2s;
+}
+.a11y-btn:hover { border-color:var(--accent); color:var(--accent); }
+.a11y-btn.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+
+/* Tabs */
+.tabs {
+  display:flex; border:1.5px solid var(--border); border-radius:14px;
+  overflow:hidden; margin-bottom:1.5rem; background:var(--surface);
+}
+.tab {
+  flex:1; padding:.85rem .8rem; border:none; border-right:1.5px solid var(--border);
+  background:transparent; color:var(--text-muted);
+  font-family:'Sora',sans-serif; font-size:.85rem; font-weight:600;
+  cursor:pointer; transition:all .2s;
+  display:flex; align-items:center; justify-content:center; gap:.4rem;
+  line-height:1.2;
+}
+.tab:last-child { border-right:none; }
+.tab.active { background:var(--accent); color:#fff; }
+.tab:hover:not(.active) { background:var(--bg2); color:var(--text); }
+
+/* Panels */
+.panel { display:none; }
+.panel.active { display:block; animation:slideUp .28s ease; }
+@keyframes slideUp { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+
+/* Card */
+.card {
+  background:var(--surface); border:1.5px solid var(--border);
+  border-radius:16px; padding:1.4rem; margin-bottom:1.2rem;
+  box-shadow:0 2px 10px var(--shadow);
+}
+.card-label {
+  font-size:.73rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase;
+  color:var(--text-muted); margin-bottom:.9rem; display:flex; align-items:center; gap:.4rem;
+}
+
+/* Textarea */
+textarea {
+  width:100%; min-height:180px;
+  background:var(--surface2); border:1.5px solid var(--border); border-radius:10px;
+  color:var(--text); font-family:'Sora',sans-serif; font-size:1.05rem; line-height:1.75;
+  padding:1rem; resize:vertical; outline:none; transition:border-color .2s, box-shadow .2s;
+}
+textarea:focus { border-color:var(--accent); box-shadow:0 0 0 3px var(--glow); }
+textarea::placeholder { color:var(--text-muted); }
+.char-count { text-align:right; font-size:.73rem; color:var(--text-muted); margin-top:.4rem; }
+
+/* Controls grid */
+.controls-grid { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+@media(max-width:500px) { .controls-grid{grid-template-columns:1fr} .tab{font-size:.75rem; padding:.75rem .4rem;} }
+
+.control-group label {
+  display:block; font-size:.73rem; font-weight:700; letter-spacing:.07em;
+  text-transform:uppercase; color:var(--text-muted); margin-bottom:.42rem;
+}
+select {
+  width:100%; background:var(--surface2); border:1.5px solid var(--border); border-radius:8px;
+  color:var(--text); font-family:'Sora',sans-serif; font-size:.88rem;
+  padding:.55rem .9rem; outline:none; cursor:pointer; transition:border-color .2s;
+}
+select:focus { border-color:var(--accent); }
+
+.range-wrap { display:flex; align-items:center; gap:.7rem; }
+input[type="range"] { -webkit-appearance:none; flex:1; height:5px; background:var(--border); border-radius:3px; outline:none; }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance:none; width:18px; height:18px; border-radius:50%;
+  background:var(--accent); cursor:pointer; border:2px solid #fff; box-shadow:0 1px 4px var(--shadow);
+}
+.range-val { font-size:.82rem; color:var(--accent); font-weight:700; min-width:38px; text-align:right; }
+
+/* Lang row */
+.lang-row { display:flex; align-items:center; gap:.8rem; flex-wrap:wrap; }
+.lang-row label { font-size:.78rem; font-weight:700; color:var(--text-muted); letter-spacing:.05em; text-transform:uppercase; white-space:nowrap; }
+.lang-row select { max-width:260px; }
+
+/* Buttons */
+.btn-row { display:flex; gap:.8rem; flex-wrap:wrap; }
+.btn {
+  flex:1; min-width:120px; padding:.9rem 1.2rem; border:none; border-radius:11px;
+  font-family:'Sora',sans-serif; font-size:.93rem; font-weight:700; cursor:pointer;
+  transition:all .18s; display:flex; align-items:center; justify-content:center; gap:.5rem;
+}
+.btn-primary { background:var(--accent); color:#fff; box-shadow:3px 3px 0 rgba(192,57,43,.28); }
+.btn-primary:hover:not(:disabled) { transform:translate(-1px,-1px); box-shadow:5px 5px 0 rgba(192,57,43,.28); }
+.btn-secondary { background:var(--surface); color:var(--text); border:1.5px solid var(--border); }
+.btn-secondary:hover:not(:disabled) { border-color:var(--accent); color:var(--accent); }
+.btn-stop { background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; flex:0; min-width:auto; padding:.48rem 1rem; font-size:.86rem; }
+.btn-stop:hover { background:#fecaca; }
+.btn:disabled { opacity:.4; cursor:not-allowed; }
+
+/* Upload zone */
+.upload-zone {
+  border:2.5px dashed var(--border); border-radius:14px;
+  padding:2.5rem 1.5rem; text-align:center; cursor:pointer;
+  transition:all .25s; background:var(--surface2); position:relative;
+}
+.upload-zone:hover, .upload-zone.drag-over { border-color:var(--accent); background:rgba(192,57,43,.03); }
+.upload-zone input[type="file"] { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
+.upload-icon { font-size:2.6rem; margin-bottom:.6rem; }
+.upload-text { color:var(--text-muted); font-size:.9rem; line-height:1.6; }
+.upload-text strong { color:var(--accent); }
+
+/* File info chip */
+.file-chip {
+  display:none; align-items:center; gap:.6rem; margin-top:.8rem;
+  padding:.5rem .9rem; background:rgba(41,128,185,.08); border:1.5px solid rgba(41,128,185,.3);
+  border-radius:8px; font-size:.82rem; color:var(--accent4);
+}
+.file-chip.visible { display:flex; }
+.file-chip-icon { font-size:1.1rem; }
+.file-chip-name { font-weight:600; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* Image preview */
+#img-preview {
+  display:none; width:100%; max-height:220px; object-fit:contain;
+  border-radius:10px; margin-top:1rem; border:1.5px solid var(--border);
+}
+
+/* Progress bar (shared) */
+.proc-progress { display:none; margin-top:1rem; }
+.proc-progress.visible { display:block; }
+.proc-bar-bg { height:8px; background:var(--border); border-radius:4px; overflow:hidden; margin-bottom:.5rem; }
+.proc-bar-fill { height:100%; background:linear-gradient(90deg,var(--accent),var(--accent2)); border-radius:4px; transition:width .4s ease; width:0%; }
+.proc-status { font-size:.8rem; color:var(--text-muted); display:flex; align-items:center; gap:.5rem; }
+
+.spinner { width:14px; height:14px; border:2px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .7s linear infinite; flex-shrink:0; }
+@keyframes spin { to{transform:rotate(360deg)} }
+
+/* Playing bar */
+.playing-bar {
+  display:none; align-items:center; gap:1rem;
+  padding:.85rem 1.2rem; background:#f0fdf4;
+  border:1.5px solid #86efac; border-radius:12px; margin-bottom:1.2rem;
+}
+.playing-bar.visible { display:flex; }
+.wave { display:flex; gap:3px; align-items:center; }
+.wave span { display:block; width:4px; border-radius:2px; background:var(--accent3); animation:waveAnim .9s ease-in-out infinite; }
+.wave span:nth-child(1){height:8px;animation-delay:0s}
+.wave span:nth-child(2){height:22px;animation-delay:.1s}
+.wave span:nth-child(3){height:14px;animation-delay:.2s}
+.wave span:nth-child(4){height:20px;animation-delay:.15s}
+.wave span:nth-child(5){height:9px;animation-delay:.05s}
+@keyframes waveAnim { 0%,100%{transform:scaleY(.4);opacity:.5} 50%{transform:scaleY(1);opacity:1} }
+.playing-text { font-size:.87rem; color:var(--accent3); font-weight:700; flex:1; }
+
+/* Tip box */
+.tip {
+  display:flex; gap:.7rem; padding:.85rem 1rem;
+  background:#fffbeb; border:1.5px solid #fde68a; border-radius:10px;
+  font-size:.82rem; color:#92400e; line-height:1.55; margin-top:1rem;
+}
+.tip-icon { font-size:1rem; flex-shrink:0; margin-top:1px; }
+
+/* Doc page counter */
+.page-info {
+  display:inline-flex; align-items:center; gap:.4rem;
+  font-size:.78rem; color:var(--accent4); font-weight:600;
+  background:rgba(41,128,185,.08); border:1px solid rgba(41,128,185,.25);
+  border-radius:6px; padding:.2rem .6rem; margin-left:.5rem;
+}
+
+/* Result card secondary label */
+.label-note { color:var(--accent3); font-size:.82em; text-transform:none; letter-spacing:0; font-weight:400; }
+
+/* ── Accessibility modes ── */
+body.large-text textarea { font-size:1.3rem !important; min-height:220px; }
+body.large-text .btn     { font-size:1.1rem !important; padding:1.1rem 1.5rem !important; }
+body.large-text .tab     { font-size:.95rem !important; }
+
+body.high-contrast {
+  --bg:#000 !important; --bg2:#111 !important;
+  --surface:#0a0a0a !important; --surface2:#141414 !important;
+  --border:#666 !important; --text:#fff !important; --text-muted:#ccc !important;
+  --shadow:rgba(255,255,255,.04) !important; --glow:rgba(255,80,60,.18) !important;
+}
+body.high-contrast .tip        { background:#1a1400; border-color:#a07000; color:#fde68a; }
+body.high-contrast .playing-bar{ background:#001a08; border-color:#166534; }
+body.high-contrast .file-chip  { background:rgba(41,128,185,.15); }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- ── HEADER ── -->
+  <header>
+    <div class="logo">🔊</div>
+    <div class="header-text">
+      <h1>LectorVoz <span class="badge">✓ Sin conexión</span></h1>
+      <p>Texto a voz · Imágenes OCR · PDF · Word — 100% en tu navegador, sin servidores ni cuentas</p>
+    </div>
+  </header>
+
+  <!-- ── ACCESSIBILITY BAR ── -->
+  <div class="a11y-bar" role="toolbar" aria-label="Opciones de accesibilidad">
+    <span class="a11y-label">Accesibilidad:</span>
+    <button class="a11y-btn" id="btn-large"    onclick="toggleLarge()">🔡 Texto grande</button>
+    <button class="a11y-btn" id="btn-contrast" onclick="toggleContrast()">🌗 Alto contraste</button>
+  </div>
+
+  <!-- ── TABS ── -->
+  <div class="tabs" role="tablist">
+    <button class="tab active" id="tab-texto"     onclick="switchTab('texto')"     role="tab" aria-selected="true">✏️ Texto</button>
+    <button class="tab"        id="tab-imagen"    onclick="switchTab('imagen')"    role="tab" aria-selected="false">🖼️ Imagen</button>
+    <button class="tab"        id="tab-documento" onclick="switchTab('documento')" role="tab" aria-selected="false">📄 PDF / Word</button>
+  </div>
+
+  <!-- ── PLAYING BAR (global) ── -->
+  <div class="playing-bar" id="playing-bar" role="status" aria-live="polite">
+    <div class="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+    <span class="playing-text">Reproduciendo audio...</span>
+    <button class="btn btn-stop" onclick="stopAudio()">⏹ Parar</button>
+  </div>
+
+  <!-- ══════════════════════════════
+       PANEL: TEXTO DIRECTO
+  ══════════════════════════════ -->
+  <div id="panel-texto" class="panel active">
+
+    <div class="card">
+      <div class="card-label">📝 Texto a leer</div>
+      <textarea id="input-text"
+        placeholder="Escribe o pega aquí el texto que quieres escuchar en voz alta..."
+        aria-label="Texto para leer en voz alta"
+        oninput="document.getElementById('char-count').textContent=this.value.length"></textarea>
+      <div class="char-count"><span id="char-count">0</span> caracteres</div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">🎛️ Ajustes de voz</div>
+      <div class="controls-grid">
+        <div class="control-group">
+          <label for="voice-select">Voz del sistema</label>
+          <select id="voice-select" aria-label="Seleccionar voz"></select>
+        </div>
+        <div class="control-group">
+          <label for="speed-range">Velocidad</label>
+          <div class="range-wrap">
+            <input type="range" id="speed-range" min="0.5" max="2" step="0.1" value="0.9"
+              oninput="document.getElementById('speed-val').textContent=parseFloat(this.value).toFixed(1)+'×'">
+            <span class="range-val" id="speed-val">0.9×</span>
+          </div>
+        </div>
+        <div class="control-group">
+          <label for="pitch-range">Tono</label>
+          <div class="range-wrap">
+            <input type="range" id="pitch-range" min="0.5" max="2" step="0.1" value="1.0"
+              oninput="document.getElementById('pitch-val').textContent=parseFloat(this.value).toFixed(1)">
+            <span class="range-val" id="pitch-val">1.0</span>
+          </div>
+        </div>
+        <div class="control-group">
+          <label for="vol-range">Volumen</label>
+          <div class="range-wrap">
+            <input type="range" id="vol-range" min="0" max="1" step="0.05" value="1"
+              oninput="document.getElementById('vol-val').textContent=Math.round(this.value*100)+'%'">
+            <span class="range-val" id="vol-val">100%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary"   onclick="speakText()">▶ Escuchar</button>
+      <button class="btn btn-secondary" onclick="clearText()">🗑 Limpiar</button>
+    </div>
+
+  </div><!-- /panel-texto -->
+
+  <!-- ══════════════════════════════
+       PANEL: IMAGEN (OCR)
+  ══════════════════════════════ -->
+  <div id="panel-imagen" class="panel">
+
+    <div class="card">
+      <div class="card-label">🌐 Idioma del texto en la imagen</div>
+      <div class="lang-row">
+        <label for="ocr-lang">Idioma:</label>
+        <select id="ocr-lang">
+          <option value="spa">Español</option>
+          <option value="eng">Inglés</option>
+          <option value="fra">Francés</option>
+          <option value="deu">Alemán</option>
+          <option value="ita">Italiano</option>
+          <option value="por">Portugués</option>
+          <option value="spa+eng">Español + Inglés (mixto)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">🖼️ Subir imagen con texto</div>
+      <div class="upload-zone" id="img-drop-zone"
+        role="button" tabindex="0"
+        aria-label="Zona para subir imagen"
+        ondragover="handleDragOver(event,'img-drop-zone')"
+        ondrop="handleDropImage(event)"
+        ondragleave="handleDragLeave('img-drop-zone')">
+        <input type="file" id="img-input" accept="image/*" onchange="handleImageFile(event)">
+        <div class="upload-icon">📸</div>
+        <div class="upload-text">
+          <strong>Arrastra una imagen aquí</strong> o haz clic para seleccionar<br>
+          <small>JPG, PNG, WebP — fotos, capturas de pantalla, documentos escaneados</small>
+        </div>
+      </div>
+      <img id="img-preview" alt="Vista previa de la imagen cargada">
+
+      <div class="proc-progress" id="ocr-progress">
+        <div class="proc-bar-bg"><div class="proc-bar-fill" id="ocr-bar"></div></div>
+        <div class="proc-status">
+          <div class="spinner" aria-hidden="true"></div>
+          <span id="ocr-msg">Iniciando reconocimiento...</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="ocr-result-card" style="display:none;">
+      <div class="card-label">📋 Texto reconocido <span class="label-note">(editable)</span></div>
+      <textarea id="ocr-text" aria-label="Texto reconocido de la imagen, editable"
+        oninput="document.getElementById('char-count-ocr').textContent=this.value.length"></textarea>
+      <div class="char-count"><span id="char-count-ocr">0</span> caracteres</div>
+    </div>
+
+    <div class="btn-row" id="ocr-btn-row" style="display:none;">
+      <button class="btn btn-primary"   onclick="speakById('ocr-text')">▶ Escuchar texto</button>
+      <button class="btn btn-secondary" onclick="resetImage()">🔄 Nueva imagen</button>
+    </div>
+
+    <div class="tip">
+      <span class="tip-icon">🔒</span>
+      <span>El reconocimiento se hace <strong>en tu dispositivo</strong> con Tesseract OCR. Tu imagen nunca abandona el navegador.</span>
+    </div>
+
+  </div><!-- /panel-imagen -->
+
+  <!-- ══════════════════════════════
+       PANEL: DOCUMENTO (PDF / DOCX)
+  ══════════════════════════════ -->
+  <div id="panel-documento" class="panel">
+
+    <div class="card">
+      <div class="card-label">📄 Subir documento</div>
+      <div class="upload-zone" id="doc-drop-zone"
+        role="button" tabindex="0"
+        aria-label="Zona para subir documento PDF o Word"
+        ondragover="handleDragOver(event,'doc-drop-zone')"
+        ondrop="handleDropDoc(event)"
+        ondragleave="handleDragLeave('doc-drop-zone')">
+        <input type="file" id="doc-input" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onchange="handleDocFile(event)">
+        <div class="upload-icon">📑</div>
+        <div class="upload-text">
+          <strong>Arrastra un documento aquí</strong> o haz clic para seleccionar<br>
+          <small>Formatos compatibles: <strong>.PDF</strong> · <strong>.DOCX</strong> · <strong>.DOC</strong></small>
+        </div>
+      </div>
+
+      <!-- File chip -->
+      <div class="file-chip" id="doc-chip">
+        <span class="file-chip-icon" id="doc-chip-icon">📄</span>
+        <span class="file-chip-name" id="doc-chip-name">—</span>
+        <span id="doc-chip-extra" style="font-size:.75rem;opacity:.7;"></span>
+      </div>
+
+      <!-- Progress -->
+      <div class="proc-progress" id="doc-progress">
+        <div class="proc-bar-bg"><div class="proc-bar-fill" id="doc-bar"></div></div>
+        <div class="proc-status">
+          <div class="spinner" aria-hidden="true"></div>
+          <span id="doc-msg">Procesando documento...</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Result -->
+    <div class="card" id="doc-result-card" style="display:none;">
+      <div class="card-label">
+        📋 Texto extraído
+        <span class="label-note">(editable)</span>
+        <span class="page-info" id="doc-page-info" style="display:none;"></span>
+      </div>
+      <textarea id="doc-text" aria-label="Texto extraído del documento, editable"
+        oninput="document.getElementById('char-count-doc').textContent=this.value.length"></textarea>
+      <div class="char-count"><span id="char-count-doc">0</span> caracteres</div>
+    </div>
+
+    <div class="btn-row" id="doc-btn-row" style="display:none;">
+      <button class="btn btn-primary"   onclick="speakById('doc-text')">▶ Escuchar documento</button>
+      <button class="btn btn-secondary" onclick="resetDoc()">🔄 Nuevo documento</button>
+    </div>
+
+    <div class="tip">
+      <span class="tip-icon">💡</span>
+      <span>
+        <strong>PDF</strong> → extrae el texto directamente con PDF.js.<br>
+        <strong>DOCX / DOC</strong> → extrae el texto con Mammoth.js.<br>
+        Todo ocurre localmente en tu navegador. <strong>Ningún archivo se sube a ningún servidor.</strong>
+      </span>
+    </div>
+
+  </div><!-- /panel-documento -->
+
+</div><!-- /container -->
+
+<script>
+// ── Configure PDF.js worker ───────────────────────────────────────────────────
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ── Speech Synthesis ──────────────────────────────────────────────────────────
+let voices = [];
+
+function loadVoices() {
+  voices = window.speechSynthesis.getVoices();
+  const sel = document.getElementById('voice-select');
+  if (!voices.length) return;
+  sel.innerHTML = '';
+  const sp   = voices.filter(v => v.lang.startsWith('es'));
+  const rest = voices.filter(v => !v.lang.startsWith('es'));
+  [...sp, ...rest].forEach(v => {
+    const opt  = document.createElement('option');
+    opt.value  = voices.indexOf(v);
+    const flag = v.lang.startsWith('es') ? '🇪🇸 ' : v.lang.startsWith('en') ? '🇬🇧 ' : '';
+    opt.textContent = `${flag}${v.name} (${v.lang})`;
+    sel.appendChild(opt);
+  });
+}
+
+window.speechSynthesis.onvoiceschanged = loadVoices;
+window.addEventListener('load', () => setTimeout(loadVoices, 200));
+
+function speak(text) {
+  if (!text.trim()) { alert('No hay texto para leer.'); return; }
+  stopAudio();
+  const u   = new SpeechSynthesisUtterance(text);
+  const vi  = document.getElementById('voice-select').value;
+  if (vi !== '' && voices[vi]) u.voice = voices[vi];
+  u.rate    = parseFloat(document.getElementById('speed-range').value);
+  u.pitch   = parseFloat(document.getElementById('pitch-range').value);
+  u.volume  = parseFloat(document.getElementById('vol-range').value);
+  u.lang    = 'es-ES';
+  const bar = document.getElementById('playing-bar');
+  u.onstart = () => bar.classList.add('visible');
+  u.onend   = () => bar.classList.remove('visible');
+  u.onerror = () => bar.classList.remove('visible');
+  window.speechSynthesis.speak(u);
+}
+
+function speakText()         { speak(document.getElementById('input-text').value); }
+function speakById(id)       { speak(document.getElementById(id).value); }
+
+function stopAudio() {
+  window.speechSynthesis.cancel();
+  document.getElementById('playing-bar').classList.remove('visible');
+}
+
+function clearText() {
+  document.getElementById('input-text').value = '';
+  document.getElementById('char-count').textContent = '0';
+  stopAudio();
+}
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+const TAB_IDS = ['texto','imagen','documento'];
+
+function switchTab(tab) {
+  stopAudio();
+  TAB_IDS.forEach(t => {
+    document.getElementById('panel-' + t).classList.toggle('active', t === tab);
+    const btn = document.getElementById('tab-' + t);
+    btn.classList.toggle('active', t === tab);
+    btn.setAttribute('aria-selected', t === tab);
+  });
+}
+
+// ── Accessibility ─────────────────────────────────────────────────────────────
+function toggleLarge() {
+  document.body.classList.toggle('large-text');
+  document.getElementById('btn-large').classList.toggle('on', document.body.classList.contains('large-text'));
+}
+function toggleContrast() {
+  document.body.classList.toggle('high-contrast');
+  document.getElementById('btn-contrast').classList.toggle('on', document.body.classList.contains('high-contrast'));
+}
+
+// ── Drag & Drop helpers ───────────────────────────────────────────────────────
+function handleDragOver(e, zoneId) {
+  e.preventDefault();
+  document.getElementById(zoneId).classList.add('drag-over');
+}
+function handleDragLeave(zoneId) {
+  document.getElementById(zoneId).classList.remove('drag-over');
+}
+
+// ── IMAGE OCR ─────────────────────────────────────────────────────────────────
+function handleDropImage(e) {
+  e.preventDefault();
+  handleDragLeave('img-drop-zone');
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('image/')) processImage(f);
+}
+function handleImageFile(e) {
+  const f = e.target.files[0];
+  if (f) processImage(f);
+}
+
+async function processImage(file) {
+  const preview = document.getElementById('img-preview');
+  preview.src   = URL.createObjectURL(file);
+  preview.style.display = 'block';
+
+  document.getElementById('ocr-result-card').style.display = 'none';
+  document.getElementById('ocr-btn-row').style.display     = 'none';
+
+  const prog = document.getElementById('ocr-progress');
+  const bar  = document.getElementById('ocr-bar');
+  const msg  = document.getElementById('ocr-msg');
+  prog.classList.add('visible');
+  bar.style.width = '0%';
+  bar.style.background = '';
+  msg.textContent = 'Cargando motor OCR...';
+
+  const lang = document.getElementById('ocr-lang').value;
+
+  try {
+    const worker = await Tesseract.createWorker(lang, 1, {
+      logger: m => {
+        const map = {
+          'loading tesseract core':       [10, 'Cargando motor OCR...'],
+          'initializing tesseract':       [25, 'Inicializando...'],
+          'loading language traineddata': [45, 'Cargando datos del idioma...'],
+          'initializing api':             [65, 'Preparando análisis...'],
+        };
+        if (map[m.status]) { bar.style.width = map[m.status][0]+'%'; msg.textContent = map[m.status][1]; }
+        else if (m.status === 'recognizing text') {
+          bar.style.width = Math.round(65 + (m.progress||0)*32) + '%';
+          msg.textContent = `Reconociendo texto... ${Math.round((m.progress||0)*100)}%`;
+        }
+      }
+    });
+
+    const { data: { text } } = await worker.recognize(file);
+    await worker.terminate();
+
+    bar.style.width = '100%';
+    msg.textContent = '✅ Texto extraído correctamente';
+    showResult('ocr', text.trim());
+    setTimeout(() => prog.classList.remove('visible'), 2500);
+
+  } catch (err) {
+    showError(bar, msg, err.message);
+    setTimeout(() => { prog.classList.remove('visible'); bar.style.background=''; }, 5000);
+  }
+}
+
+function showResult(prefix, text) {
+  document.getElementById(prefix+'-text').value = text;
+  document.getElementById('char-count-'+prefix).textContent = text.length;
+  document.getElementById(prefix+'-result-card').style.display = 'block';
+  document.getElementById(prefix+'-btn-row').style.display     = 'flex';
+}
+
+function showError(bar, msg, errMsg) {
+  bar.style.width = '100%';
+  bar.style.background = '#f87171';
+  msg.textContent = '❌ Error: ' + (errMsg || 'No se pudo procesar el archivo');
+}
+
+function resetImage() {
+  stopAudio();
+  document.getElementById('img-preview').style.display     = 'none';
+  document.getElementById('img-input').value               = '';
+  document.getElementById('ocr-result-card').style.display = 'none';
+  document.getElementById('ocr-btn-row').style.display     = 'none';
+  document.getElementById('ocr-progress').classList.remove('visible');
+  document.getElementById('ocr-bar').style.width           = '0%';
+}
+
+// ── DOCUMENT (PDF / DOCX) ─────────────────────────────────────────────────────
+function handleDropDoc(e) {
+  e.preventDefault();
+  handleDragLeave('doc-drop-zone');
+  const f = e.dataTransfer.files[0];
+  if (f) processDoc(f);
+}
+function handleDocFile(e) {
+  const f = e.target.files[0];
+  if (f) processDoc(f);
+}
+
+function getDocType(file) {
+  const name = file.name.toLowerCase();
+  const type = file.type;
+  if (type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf';
+  if (type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || name.endsWith('.docx')) return 'docx';
+  if (type === 'application/msword' || name.endsWith('.doc')) return 'doc';
+  return null;
+}
+
+async function processDoc(file) {
+  const docType = getDocType(file);
+  if (!docType) {
+    alert('Formato no compatible. Por favor sube un archivo PDF, DOCX o DOC.');
+    return;
+  }
+
+  // Show file chip
+  const chip      = document.getElementById('doc-chip');
+  const chipIcon  = document.getElementById('doc-chip-icon');
+  const chipName  = document.getElementById('doc-chip-name');
+  const chipExtra = document.getElementById('doc-chip-extra');
+  chipIcon.textContent = docType === 'pdf' ? '📕' : '📘';
+  chipName.textContent = file.name;
+  chipExtra.textContent = '(' + (file.size / 1024).toFixed(0) + ' KB)';
+  chip.classList.add('visible');
+
+  // Reset result
+  document.getElementById('doc-result-card').style.display = 'none';
+  document.getElementById('doc-btn-row').style.display     = 'none';
+  document.getElementById('doc-page-info').style.display   = 'none';
+
+  const prog = document.getElementById('doc-progress');
+  const bar  = document.getElementById('doc-bar');
+  const msg  = document.getElementById('doc-msg');
+  prog.classList.add('visible');
+  bar.style.width = '5%';
+  bar.style.background = '';
+  msg.textContent = 'Leyendo archivo...';
+
+  try {
+    if (docType === 'pdf') {
+      await processPDF(file, bar, msg);
+    } else {
+      await processDocx(file, bar, msg, docType);
+    }
+  } catch (err) {
+    console.error(err);
+    showError(bar, msg, err.message);
+    setTimeout(() => { prog.classList.remove('visible'); bar.style.background=''; }, 5000);
+  }
+}
+
+async function processPDF(file, bar, msg) {
+  bar.style.width = '15%';
+  msg.textContent = 'Cargando PDF...';
+
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+  const numPages = pdf.numPages;
+  let fullText = '';
+
+  for (let i = 1; i <= numPages; i++) {
+    bar.style.width = Math.round(15 + (i / numPages) * 80) + '%';
+    msg.textContent = `Extrayendo texto — página ${i} de ${numPages}...`;
+
+    const page    = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    const pageText = content.items.map(item => item.str).join(' ');
+    fullText += pageText + '\n\n';
+  }
+
+  bar.style.width = '100%';
+  msg.textContent = `✅ PDF leído — ${numPages} página${numPages>1?'s':''}`;
+
+  // Show page count badge
+  const pageInfo = document.getElementById('doc-page-info');
+  pageInfo.textContent = `${numPages} página${numPages>1?'s':''}`;
+  pageInfo.style.display = 'inline-flex';
+
+  showResult('doc', fullText.trim());
+  setTimeout(() => document.getElementById('doc-progress').classList.remove('visible'), 2500);
+}
+
+async function processDocx(file, bar, msg, docType) {
+  bar.style.width = '20%';
+  msg.textContent = `Cargando ${docType.toUpperCase()}...`;
+
+  const arrayBuffer = await file.arrayBuffer();
+  bar.style.width = '50%';
+  msg.textContent = 'Extrayendo texto...';
+
+  let result;
+  try {
+    result = await mammoth.extractRawText({ arrayBuffer });
+  } catch (e) {
+    // Fallback for older .doc format
+    throw new Error('No se pudo leer el archivo. Intenta convertirlo a .DOCX primero.');
+  }
+
+  bar.style.width = '100%';
+  const warnings = result.messages.length > 0 ? ` (${result.messages.length} advertencia/s)` : '';
+  msg.textContent = `✅ Documento leído correctamente${warnings}`;
+
+  showResult('doc', result.value.trim());
+  setTimeout(() => document.getElementById('doc-progress').classList.remove('visible'), 2500);
+}
+
+function resetDoc() {
+  stopAudio();
+  document.getElementById('doc-input').value               = '';
+  document.getElementById('doc-chip').classList.remove('visible');
+  document.getElementById('doc-result-card').style.display = 'none';
+  document.getElementById('doc-btn-row').style.display     = 'none';
+  document.getElementById('doc-progress').classList.remove('visible');
+  document.getElementById('doc-bar').style.width           = '0%';
+  document.getElementById('doc-page-info').style.display   = 'none';
+}
+
+// ── Keyboard shortcut: Space = play/stop ─────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (['TEXTAREA','SELECT','INPUT'].includes(e.target.tagName)) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    window.speechSynthesis.speaking ? stopAudio() : speakText();
+  }
+});
+</script>
+</body>
+</html>
